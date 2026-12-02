@@ -10,6 +10,7 @@ import java.net.URLConnection;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.zip.GZIPInputStream;
+import java.util.function.Function;
 
 import com.inubit.research.textToProcess.text.T2PSentence;
 import com.inubit.research.textToProcess.text.Text;
@@ -32,37 +33,34 @@ import edu.stanford.nlp.trees.TreebankLanguagePack;
  */
 public class T2PStanfordWrapper {
 	
-	private DocumentPreprocessor f_dpp = new DocumentPreprocessor();
-	private LexicalizedParser f_parser;
-	private TreebankLanguagePack f_tlp;
-    private GrammaticalStructureFactory f_gsf;
-	/**
-	 * 
-	 */
+	private final DocumentPreprocessor f_dpp = new DocumentPreprocessor();
+	private GrammaticalStructureFactory f_gsf = new PennTreebankLanguagePack().grammaticalStructureFactory();
+	private final Function<T2PSentence, Tree> parseTree;
+
 	public T2PStanfordWrapper() {
-		try {
-			ObjectInputStream in;
-		    InputStream is;
-		    URL u = T2PStanfordWrapper.class.getResource("/englishFactored.ser.gz");
-		    if(u == null){
-		    	//opening from IDE
-		    	is = new FileInputStream(new File("resources/englishFactored.ser.gz"));		    		    	
-		    }else{
-		    	//opening from jar
-		    	URLConnection uc = u.openConnection();
-			    is = uc.getInputStream(); 				    
-		    }
-		    in = new ObjectInputStream(new GZIPInputStream(new BufferedInputStream(is)));  
-		    f_parser = new LexicalizedParser(in);
-			f_tlp = new PennTreebankLanguagePack(); //new ChineseTreebankLanguagePack();
-		    f_gsf = f_tlp.grammaticalStructureFactory();
-		}catch(Exception ex) {
-			ex.printStackTrace();
-		}	    
-		//option flags as in the Parser example, but without maxlength
-		f_parser.setOptionFlags(new String[]{"-retainTmpSubcategories"});				
-		//f_parser.setOptionFlags(new String[]{"-segmentMarkov"});				
-		Test.MAX_ITEMS = 4000000; //enables parsing of long sentences
+		this(loadStandford2010()::apply);
+	}
+
+	public T2PStanfordWrapper(Function<T2PSentence, Tree> parseTree) {
+		this.parseTree = parseTree;
+	}
+
+	private static LexicalizedParser loadStandford2010() {
+		URL model = T2PStanfordWrapper.class.getResource("/englishFactored.ser.gz");
+		try (
+				InputStream source = model != null
+				    ? model.openStream()
+                    : new FileInputStream("resources/englishFactored.ser.gz");
+				ObjectInputStream input = new ObjectInputStream(
+						new GZIPInputStream(new BufferedInputStream(source)))
+        ){
+			LexicalizedParser parser = new LexicalizedParser(input);
+			parser.setOptionFlags(new String[]{"-retainTmpSubcategories"});
+			Test.MAX_ITEMS = 4_000_000;
+			return parser;
+		} catch (Exception e) {
+            throw new IllegalStateException("Could not load the Stanford 2010 parser", e);
+        }
 	}
 	
 	public Text createText(File f){
@@ -115,7 +113,7 @@ public class T2PStanfordWrapper {
 
 	private T2PSentence createSentence(ArrayList<Word> _list) {
 		T2PSentence _s = new T2PSentence(_list);
-		Tree _parse = f_parser.apply(_s);
+		Tree _parse = parseTree.apply(_s);
 		_s.setTree(_parse);
 		GrammaticalStructure _gs = f_gsf.newGrammaticalStructure(_parse);
 		_s.setGrammaticalStructure(_gs);

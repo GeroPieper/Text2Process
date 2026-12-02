@@ -371,9 +371,20 @@ public class ElementsBuilder {
 		getSpecifierFromDependencies(origin,node,dependencies,element,"num",SpecifierType.NUM);
 		
 		//extracting further information and specifiers
-		Tree _tree = SearchUtils.getFullPhraseTree("NP",node);	
+		/*
+
+		Wenn hier _tree = null ist, dann bricht die Verarbeitung der nachfolgenden Sätze ab, deshalb abgesichert
+		Tree _tree = SearchUtils.getFullPhraseTree("NP",node);
 		extractSBARSpecifier(origin, fullSentence, element, _tree,node);		
-		extractPPSpecifier(origin, fullSentence, element, node,dependencies);				
+		*/
+		Tree _tree = SearchUtils.getFullPhraseTree("NP", node);
+		if (_tree != null) {
+			extractSBARSpecifier(origin, fullSentence, element, _tree, node);
+		} else {
+			System.out.println("No NP phrase found for node: " + node);
+		}
+
+		extractPPSpecifier(origin, fullSentence, element, node,dependencies);
 		if(Constants.f_relativeResolutionTags.contains(node.parent().value()) ||
 				Constants.f_relativeResolutionWords.contains(node.value())) {
 			if(node.parent().parent().children().length == 1) {

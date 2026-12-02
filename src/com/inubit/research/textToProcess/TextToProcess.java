@@ -82,7 +82,7 @@ private T2PStanfordWrapper f_stanford = new T2PStanfordWrapper();
      * (Re-)starts analyzing the loaded text and creates a process model
      */
 	public void analyzeText(boolean rebuildTextModel) {
-		f_analyzer.analyze(f_text);
+		f_analyzer.analyzeCoord(f_text);
         if(rebuildTextModel) {
 			TextModel _model = f_builder.createModel(f_analyzer);
 			f_listener.textModelChanged(_model);			

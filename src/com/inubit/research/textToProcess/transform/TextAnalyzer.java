@@ -6,14 +6,11 @@
  * Germany
  */
 package com.inubit.research.textToProcess.transform;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
+import java.nio.file.Paths;
+import java.util.*;
 import java.util.Map.Entry;
 
+import com.inubit.research.textToProcess.research.WorldModelExporter;
 import net.didion.jwnl.data.POS;
 
 import com.inubit.research.textToProcess.Constants;
@@ -67,41 +64,123 @@ public class TextAnalyzer {
 	
 	private WorldModel f_world = new WorldModel();
 	private Flow f_lastSplit;
+
+	private WorldModelExporter exporter;
 	
 	/**
 	 * 
 	 */
 	public TextAnalyzer() {
 	}
-	
-	public void analyze(Text textToAnalyze) {
-		try{
-			T2PSentence.resetIDs();
-			f_world.clear();
-			f_analyzedSentences.clear();
-			f_text = textToAnalyze;			
-			for(int i = 0;i<f_text.getSentences().size();i++) {
-				T2PSentence s = f_text.getSentences().get(i);
-				analyzeSentence(s,i,false);					
-			}
-			
-			referenceResolution();
-			markerDetection();
-			combineActions();
-			determineLinks();
-			buildFlows();			
-		
-			
-			if(Constants.DEBUG_FINAL_ACTIONS_RESULT) {
-				for(AnalyzedSentence s:f_analyzedSentences) {
-					PrintUtils.printExtractedActions(s);
+
+	public void executeConfiguredStage(Properties config, String stageName, Runnable friedrichStage){
+		String variant = config.getProperty(stageName, "friedrich").trim();
+
+		switch (variant) {
+			case "friedrich":
+				executeStage(stageName, friedrichStage);
+				break;
+			case "off":
+				if ("sentence_analysis".equals(stageName)) {
+					throw new IllegalArgumentException("Sentence analysis cannot be disabled");
 				}
-				for(Flow f:f_world.getFlows()) {
-					System.out.println(f);
-				}	
-			}					
-		}catch(Exception ex) {
+
+				System.out.println("[SKIPPED] " + stageName);
+				break;
+			default:
+				throw new IllegalArgumentException("Unknown variant: " + variant
+						+ "' for stage: " + stageName);
+		}
+
+		if (exporter != null) {
+			exporter.writeSnapshot(
+					stageName,
+					variant,
+					f_text,
+					f_world,
+					f_analyzedSentences
+			);
+		}
+	}
+
+	private void executeStage(String stageName, Runnable stage) {
+		System.out.println("[START] " + stageName);
+
+		long start = System.nanoTime();
+
+		try {
+			stage.run();
+
+			double durationMs =
+					(System.nanoTime() - start) / 1_000_000.0;
+
+			System.out.println("[SUCCESS] " + stageName
+					+ " | Duration: " + durationMs + " ms");
+
+		} catch (Exception e) {
+			System.err.println("[FAILED] " + stageName);
+			throw new RuntimeException(
+					"Processing stage failed: " + stageName, e);
+		}
+	}
+
+	public void analyzeCoord(Text textToAnalyze) {
+		try {
+			analyze(textToAnalyze, new Properties());
+		} catch (Exception ex) {
 			ex.printStackTrace();
+		}
+	}
+
+	
+	public void analyze(Text textToAnalyze, Properties config) {
+		T2PSentence.resetIDs();
+		f_world.clear();
+		f_analyzedSentences.clear();
+		f_text = textToAnalyze;
+
+		String snapshotDirectory =
+				config.getProperty("snapshot_dir");
+
+		exporter = snapshotDirectory == null
+				|| snapshotDirectory.trim().isEmpty()
+				? null
+				: new WorldModelExporter(
+				Paths.get(snapshotDirectory));
+
+		/*
+		for(int i = 0;i<f_text.getSentences().size();i++) {
+			T2PSentence s = f_text.getSentences().get(i);
+			analyzeSentence(s,i,false);
+		}
+		*/
+		executeConfiguredStage(config, "sentence_analysis", () -> {
+			for (int i = 0; i < f_text.getSentences().size(); i++) {
+				T2PSentence s = f_text.getSentences().get(i);
+				analyzeSentence(s, i, false);
+			}
+		});
+
+		/*
+		referenceResolution();
+		markerDetection();
+		combineActions();
+		determineLinks();
+		buildFlows();
+		*/
+		executeConfiguredStage(config, "reference_resolution", this::referenceResolution);
+		executeConfiguredStage(config, "marker_detection", this::markerDetection);
+		executeConfiguredStage(config, "action_combination", this::combineActions);
+		executeConfiguredStage(config, "action_linking", this::determineLinks);
+		executeConfiguredStage(config, "flow_construction", this::buildFlows);
+
+		if (Constants.DEBUG_FINAL_ACTIONS_RESULT) {
+			for (AnalyzedSentence s : f_analyzedSentences) {
+				PrintUtils.printExtractedActions(s);
+			}
+			for (Flow f : f_world.getFlows()) {
+				System.out.println(f);
+			}
 		}
 	}	
 
